@@ -190,7 +190,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <button class="btn-o" onclick="openOldSupForm()">+ دين قديم عليا (بدون تفاصيل)</button>
     </div>
     <div class="card"><div class="tag">إجمالي المستحق للموردين</div><div class="v" id="supTotal">0</div></div>
-    <div class="card"><div class="tag">اتسدد للموردين هذا الشهر</div><div class="v" id="supPaidMonth" style="font-weight:800">0</div></div>
+    <div class="card"><div class="tag">اتسدد للموردين هذا الشهر</div><div class="v" id="supPaidMonth" style="font-weight:800">0</div><div class="s" id="supPersonalMonth" style="font-weight:600;font-size:.8rem;opacity:.85"></div></div>
     <div id="supplierList"></div>
   </section>
 
@@ -219,7 +219,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <h2 style="margin-top:0">💰 الفلوس اللي فاضلة معايا</h2>
       <div class="v" id="repCashVal" style="font-size:1.6rem;font-weight:800;color:var(--brand2);margin-bottom:8px">0</div>
       <div id="repCashBreak"></div>
-      <p class="muted" style="margin-bottom:0">إيراد المبيعات (من غير الملغي) بعد خصم المصاريف وسحوبات الموظفين وسداد الموردين والديون القديمة، في الشهر المختار.</p>
+      <p class="muted" style="margin-bottom:0">إيراد المبيعات (من غير الملغي) بعد خصم المصاريف وسحوبات الموظفين وسداد الموردين من الخزنة والديون القديمة، في الشهر المختار. سداد الموردين من جيب المالك بيتسجل مدفوع على المورد بس مش بيتخصم.</p>
     </div>
     <div class="card"><h2 style="margin-top:0">الأكثر مبيعًا</h2><div id="repTop"></div></div>
     <div class="card"><h2 style="margin-top:0">الربح حسب التصنيف</h2><div id="repByCat"></div></div>
@@ -330,6 +330,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <div class="card" style="margin:0"><div class="tag">إجمالي التوريد</div><div id="supItemsTotal" style="font-weight:800">0</div></div>
       <input id="supPaid" type="number" placeholder="المدفوع الآن" step="0.01" value="0" oninput="updateSupTotals()">
     </div>
+    <label style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:.9rem"><input type="checkbox" id="supPersonal" style="width:auto;margin:0"> المدفوع ده من جيبي الشخصي (مش بيتخصم من ربح المحل)</label>
     <div class="tag" style="display:block;margin:6px 0">المبلغ المستحق للمورد: <b id="supRemaining">0</b></div>
     <button class="btn-p" style="width:100%" onclick="saveSupplier()">حفظ التوريد</button>
   </div>
@@ -377,6 +378,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <input id="oldSupPaid" type="number" placeholder="اللي سددته الشهر ده" step="0.01" value="0">
     </div>
     <p class="muted">لو سددته كله الشهر ده اكتب نفس المبلغ في الخانتين.</p>
+    <label style="display:flex;align-items:center;gap:8px;margin:8px 0;font-size:.9rem"><input type="checkbox" id="oldSupPersonal" style="width:auto;margin:0"> اللي سددته ده من جيبي الشخصي (مش بيتخصم من ربح المحل)</label>
     <button class="btn-p" style="width:100%" onclick="saveOldSup()">حفظ</button>
   </div>
 </div>
@@ -665,20 +667,33 @@ function showReceipt(sale){
   openOverlay('receiptOverlay');
 }
 
-// ما اتسدد للموردين في فترة (يشمل الديون القديمة). السجلات القديمة اللي من غير دفعات بتتحسب بتاريخها.
-function supPaidIn(fn){
-  return suppliers.reduce((a,s)=>a+(Array.isArray(s.payments)? s.payments.filter(p=>fn({ts:p.ts})).reduce((x,p)=>x+p.amt,0) : (fn(s)?(s.paid||0):0)),0);
+// سداد الموردين في فترة (يشمل الديون القديمة). السجلات القديمة اللي من غير دفعات بتتحسب بتاريخها.
+// الدفعة اللي عليها personal:true اتسددت من جيب المالك، فبتفضل مدفوعة على المورد بس مش بتتخصم من الربح ولا من الخزنة.
+function supPaySplitIn(fn){
+  let till=0, personal=0;
+  suppliers.forEach(s=>{
+    if(Array.isArray(s.payments)){
+      s.payments.filter(p=>fn({ts:p.ts})).forEach(p=>{ const v=Number(p.amt)||0; if(p.personal) personal+=v; else till+=v; });
+    } else if(fn(s)){
+      const v=Number(s.paid)||0; if(s.personal) personal+=v; else till+=v;
+    }
+  });
+  return {till, personal};
 }
+function supPaidIn(fn){ return supPaySplitIn(fn).till; }
+function supPersonalIn(fn){ return supPaySplitIn(fn).personal; }
 function netBreakdown(fn){
   const gross=sales.filter(s=>s.status!=='cancelled'&&fn(s)).reduce((a,s)=>a+(s.profit||0),0);
   const exp=expenses.filter(fn).reduce((a,e)=>a+(e.amount||0),0);
   const wd=withdrawals.filter(fn).reduce((a,w)=>a+(w.amount||0),0);
-  const sup=supPaidIn(fn);
-  return {gross,exp,wd,sup,net:gross-exp-wd-sup};
+  const sp=supPaySplitIn(fn); const sup=sp.till, supPersonal=sp.personal;
+  return {gross,exp,wd,sup,supPersonal,net:gross-exp-wd-sup};
 }
 function netBreakHtml(b){
   const row=(l,v,neg)=>'<div class="list-item"><div class="meta n">'+l+'</div><div style="font-weight:700;'+(neg?'color:var(--danger)':'')+'">'+(neg?'− ':'')+v.toFixed(2)+'</div></div>';
+  const info=(l,v)=>'<div class="list-item" style="opacity:.85"><div class="meta n">'+l+'</div><div style="font-weight:700">'+v.toFixed(2)+'</div></div>';
   return row('مجمل الربح (مبيعات − تكلفة)',b.gross,false)+row('المصاريف',b.exp,true)+row('سحوبات الموظفين',b.wd,true)+row('اتسدد للموردين (شامل الديون القديمة)',b.sup,true)+
+    ((b.supPersonal>0)? info('سداد للموردين من جيبي (مش بيتخصم)',b.supPersonal) : '')+
     '<div class="list-item" style="border-color:var(--brand2)"><div class="meta n">الصافي</div><div style="font-weight:800;color:var(--brand2)">'+b.net.toFixed(2)+'</div></div>';
 }
 function renderDashboard(){
@@ -1175,6 +1190,7 @@ function openSupplierForm(){
   document.getElementById('supName').value='';
   document.getElementById('supItemsList').innerHTML='';
   document.getElementById('supPaid').value=0;
+  const supPc=document.getElementById('supPersonal'); if(supPc) supPc.checked=false;
   addSupplierItemRow();
   updateSupTotals();
   openOverlay('supOverlay');
@@ -1199,7 +1215,8 @@ async function saveSupplier(){
   if(fresh.length && !confirm('الأصناف دي جديدة وهتتضاف كأصناف جديدة في المخزون:\n'+fresh.join('، ')+'\nلو فيه غلطة في الاسم اضغط إلغاء وصححه.')) return;
   const total=rows.reduce((a,r)=>a+r.qty*r.cost,0);
   const nf=nowFields();
-  const rec={supplier, items:rows, total, paid, remaining:Math.max(0,total-paid), payments:paid>0?[{amt:paid,ts:nf.ts}]:[], ...nf};
+  const paidPersonal=!!(document.getElementById('supPersonal')&&document.getElementById('supPersonal').checked);
+  const rec={supplier, items:rows, total, paid, remaining:Math.max(0,total-paid), payments:paid>0?[Object.assign({amt:paid,ts:nf.ts}, paidPersonal?{personal:true}:{})]:[], ...nf};
   if(cloudDB){
     try{
       await cloudDB.collection('suppliers').add(rec);
@@ -1219,12 +1236,12 @@ async function saveSupplier(){
   }
   closeOverlay('supOverlay');
 }
-async function paySupplier(id){
+async function paySupplier(id, personal){
   const s=suppliers.find(x=>x.id===id); if(!s) return;
-  let amt=parseFloat(prompt(`مدفوع له حتى الآن: ${s.paid.toFixed(2)} • متبقي: ${s.remaining.toFixed(2)}\nقيمة الدفعة الجديدة:`,'')); if(isNaN(amt)||amt<=0) return;
+  let amt=parseFloat(prompt(`مدفوع له حتى الآن: ${s.paid.toFixed(2)} • متبقي: ${s.remaining.toFixed(2)}\nقيمة الدفعة الجديدة${personal?' (من جيبك الشخصي - مش هتتخصم من ربح المحل)':''}:`,'')); if(isNaN(amt)||amt<=0) return;
   if(amt>s.remaining) amt=s.remaining;
   const paid=s.paid+amt, remaining=Math.max(0,s.total-paid);
-  const pay={amt,ts:nowDate().toISOString()};
+  const pay={amt,ts:nowDate().toISOString()}; if(personal) pay.personal=true;
   // سجلات قديمة من غير payments: نحفظ المدفوع السابق بتاريخ السجل عشان الحساب الشهري يفضل صح
   let prev=s.payments;
   if(!Array.isArray(prev)){ const d0=saleDate(s); prev=(s.paid>0&&d0)?[{amt:s.paid,ts:d0.toISOString()}]:[]; }
@@ -1232,13 +1249,29 @@ async function paySupplier(id){
   if(cloudDB){ try{ await cloudDB.collection('suppliers').doc(id).update({paid,remaining,payments}); }catch(e){ alert('تعذر التحديث'); } }
   else{ s.paid=paid; s.remaining=remaining; s.payments=payments; saveLocal(); renderSuppliers(); }
 }
+// تعليم كل مدفوعات مورد إنها من جيب المالك (أو رجوعها للخزنة).
+// المبلغ بيفضل مدفوع على المورد، بس مش بيتخصم من الربح ولا من الخزنة.
+async function markSupplierPayments(id, personal){
+  const s=suppliers.find(x=>x.id===id); if(!s) return;
+  let pays=Array.isArray(s.payments)? s.payments.slice() : [];
+  if(!pays.length && (s.paid||0)>0){ const d0=saleDate(s); pays=[{amt:s.paid,ts:(d0||nowDate()).toISOString()}]; }
+  if(!pays.length){ alert('مفيش مدفوعات على السجل ده'); return }
+  const sum=pays.reduce((a,p)=>a+(Number(p.amt)||0),0);
+  const msg= personal
+    ? 'تحويل كل مدفوعات "'+s.supplier+'" ('+sum.toFixed(2)+') إنها من جيبك الشخصي؟\nهتفضل مدفوعة على المورد، بس مش هتتخصم من ربح المحل ولا من خزنة المحل.'
+    : 'إرجاع مدفوعات "'+s.supplier+'" ('+sum.toFixed(2)+') للخزنة؟\nهتتخصم تاني من ربح المحل وخزنته.';
+  if(!confirm(msg)) return;
+  const payments=pays.map(p=>{ const q=Object.assign({},p); if(personal) q.personal=true; else delete q.personal; return q; });
+  if(cloudDB){ try{ await cloudDB.collection('suppliers').doc(id).update({payments}); }catch(e){ alert('تعذر التحديث'); } }
+  else{ s.payments=payments; saveLocal(); renderSuppliers(); }
+}
 async function deleteSupplier(id){
   const s=suppliers.find(x=>x.id===id); if(!s) return;
   if(!confirm('حذف فاتورة "'+s.supplier+'" (إجمالي '+s.total.toFixed(2)+')؟\nهتتحذف الفاتورة ومدفوعاتها بس، والمخزون والمبيعات والمصاريف هيفضلوا زي ما هما.')) return;
   try{ await dbDelete('suppliers',id,suppliers); }catch(e){ alert('تعذر الحذف'); return }
   renderSuppliers();
 }
-function openOldSupForm(){ ['oldSupName','oldSupTotal'].forEach(id=>document.getElementById(id).value=''); document.getElementById('oldSupPaid').value=0; openOverlay('oldSupOverlay'); }
+function openOldSupForm(){ ['oldSupName','oldSupTotal'].forEach(id=>document.getElementById(id).value=''); document.getElementById('oldSupPaid').value=0; const opc=document.getElementById('oldSupPersonal'); if(opc) opc.checked=false; openOverlay('oldSupOverlay'); }
 async function saveOldSup(){
   const supplier=document.getElementById('oldSupName').value.trim()||'دين قديم';
   const total=parseFloat(document.getElementById('oldSupTotal').value);
@@ -1246,20 +1279,31 @@ async function saveOldSup(){
   if(isNaN(total)||total<=0){alert('اكتب إجمالي الدين');return}
   if(paid<0) paid=0; if(paid>total) paid=total;
   const nf=nowFields();
-  const rec={supplier,items:[],total,paid,remaining:total-paid,old:true,payments:paid>0?[{amt:paid,ts:nf.ts}]:[],...nf};
+  const paidPersonal=!!(document.getElementById('oldSupPersonal')&&document.getElementById('oldSupPersonal').checked);
+  const rec={supplier,items:[],total,paid,remaining:total-paid,old:true,payments:paid>0?[Object.assign({amt:paid,ts:nf.ts}, paidPersonal?{personal:true}:{})]:[],...nf};
   try{ await dbAdd('suppliers',rec,suppliers,'sup'); }catch(e){ alert('تعذر الحفظ'); return }
   closeOverlay('oldSupOverlay'); renderSuppliers();
 }
 function renderSuppliers(){
   const el=document.getElementById('supplierList'); if(!el) return;
   document.getElementById('supTotal').textContent=suppliers.reduce((a,s)=>a+s.remaining,0).toFixed(2);
-  document.getElementById('supPaidMonth').textContent=supPaidIn(inThisMonth).toFixed(2);
+  const sp=supPaySplitIn(inThisMonth);
+  document.getElementById('supPaidMonth').textContent=(sp.till+sp.personal).toFixed(2);
+  const pn=document.getElementById('supPersonalMonth');
+  if(pn) pn.innerHTML = sp.personal>0 ? 'منها <b>'+sp.personal.toFixed(2)+'</b> من جيب المالك (مش محسوبة على الربح)' : '';
   const list=[...suppliers].reverse();
   el.innerHTML= list.length? list.map(s=>{
     const items=s.items||(s.product?[{name:s.product,qty:s.qty}]:[]);
     const itemsTxt=items.map(i=>`${escapeHtml(i.name)}×${i.qty}`).join('، ')||'—';
-    return `<div class="list-item"><div class="meta"><div class="n">${escapeHtml(s.supplier)} ${s.old?'<span class="badge">دين قديم</span>':''}</div><div class="s">${itemsTxt}</div><div class="s">الإجمالي ${s.total.toFixed(2)} • مدفوع ${s.paid.toFixed(2)} • <b style="color:var(--danger)">متبقي ${s.remaining.toFixed(2)}</b></div></div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${s.remaining>0?`<button class="btn-p" onclick="paySupplier('${s.id}')">تسجيل دفعة</button>`:'<span class="badge">مسدد بالكامل</span>'}<button class="btn-o" style="color:var(--danger)" onclick="deleteSupplier('${s.id}')">🗑️ حذف</button></div>
+    const pays=Array.isArray(s.payments)?s.payments:[];
+    const pers=pays.filter(p=>p.personal).reduce((a,p)=>a+(Number(p.amt)||0),0);
+    const allPersonal= pers>0 && pers>=(Number(s.paid)||0)-0.005;
+    const persBadge= pers>0?`<span class="badge">من جيبي: ${pers.toFixed(2)}</span>`:'';
+    const markBtn= (Number(s.paid)||0)>0 ? (allPersonal
+        ? `<button class="btn-o" onclick="markSupplierPayments('${s.id}',false)">↩️ رجّعها للخزنة</button>`
+        : `<button class="btn-o" onclick="markSupplierPayments('${s.id}',true)">👤 كلها من جيبي</button>`) : '';
+    return `<div class="list-item"><div class="meta"><div class="n">${escapeHtml(s.supplier)} ${s.old?'<span class="badge">دين قديم</span>':''} ${persBadge}</div><div class="s">${itemsTxt}</div><div class="s">الإجمالي ${s.total.toFixed(2)} • مدفوع ${s.paid.toFixed(2)} • <b style="color:var(--danger)">متبقي ${s.remaining.toFixed(2)}</b></div></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;flex:1 1 100%">${s.remaining>0?`<button class="btn-p" onclick="paySupplier('${s.id}')">تسجيل دفعة</button><button class="btn-o" onclick="paySupplier('${s.id}',true)">من جيبي</button>`:'<span class="badge">مسدد بالكامل</span>'}${markBtn}<button class="btn-o" style="color:var(--danger)" onclick="deleteSupplier('${s.id}')">🗑️ حذف</button></div>
     </div>`;
   }).join('') : '<p class="muted">لا توجد توريدات بعد</p>';
 }
@@ -1309,7 +1353,7 @@ function renderReport(){
   const monthSales=sales.filter(s=>s.status!=='cancelled' && inM(s));
   const monthExp=expenses.filter(inM);
   document.getElementById('repWd').textContent=withdrawals.filter(inM).reduce((a,w)=>a+(w.amount||0),0).toFixed(2);
-  document.getElementById('repCollected').textContent=supPaidIn(inM).toFixed(2);
+  document.getElementById('repCollected').textContent=(supPaidIn(inM)+supPersonalIn(inM)).toFixed(2);
   const revenue=monthSales.reduce((a,s)=>a+s.revenue,0);
   const cogs=monthSales.reduce((a,s)=>a+(s.cost*s.qty),0);
   const gross=revenue-cogs;
@@ -1323,7 +1367,7 @@ function renderReport(){
   const cash=revenue-nb.exp-nb.wd-nb.sup;
   document.getElementById('repCashVal').textContent=cash.toFixed(2);
   const crow=(l,v,neg)=>'<div class="list-item"><div class="meta n">'+l+'</div><div style="font-weight:700;'+(neg?'color:var(--danger)':'')+'">'+(neg?'− ':'')+v.toFixed(2)+'</div></div>';
-  document.getElementById('repCashBreak').innerHTML=crow('إيراد المبيعات',revenue,false)+crow('المصاريف',nb.exp,true)+crow('سحوبات الموظفين',nb.wd,true)+crow('سداد الموردين والديون القديمة',nb.sup,true);
+  document.getElementById('repCashBreak').innerHTML=crow('إيراد المبيعات',revenue,false)+crow('المصاريف',nb.exp,true)+crow('سحوبات الموظفين',nb.wd,true)+crow('سداد الموردين والديون القديمة',nb.sup,true)+((nb.supPersonal>0)?'<div class="list-item" style="opacity:.85"><div class="meta n">سداد للموردين من جيبي (مش بيتخصم)</div><div style="font-weight:700">'+nb.supPersonal.toFixed(2)+'</div></div>':'');
   const byName={}; monthSales.forEach(s=>{ byName[s.name]=(byName[s.name]||0)+s.qty; });
   const top=Object.entries(byName).sort((a,b)=>b[1]-a[1]).slice(0,5);
   document.getElementById('repTop').innerHTML= top.length? top.map(([n,q])=>`<div class="list-item"><div class="meta n">${escapeHtml(n)}</div><div>${q}</div></div>`).join('') : '<p class="muted">لا توجد بيانات</p>';
