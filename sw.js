@@ -1,31 +1,36 @@
-// رقم نسخة الكاش - بيتغير مع كل نشر فعلي للملف ده عن طريق GitHub
-const VERSION = 'zarzor-v4';
-const ASSETS = ['./', 'index.html', 'manifest.json', 'firebase-config.js', 'icon-192.png', 'icon-512.png'];
+/* الكاشير — Service Worker (النسخة 1.2.1) */
+const VER = '1.2.1';
+const CACHE = 'cashier-' + VER;
+const CDN = 'https://www.gstatic.com/firebasejs/10.12.2/';
+const PRE = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'firebase-config.js',
+  CDN + 'firebase-app-compat.js', CDN + 'firebase-auth-compat.js', CDN + 'firebase-firestore-compat.js'];
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(VERSION).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())
-  );
+self.addEventListener('install', e => {
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await Promise.all(PRE.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => { })));
+    await self.skipWaiting();
+  })());
 });
-
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k.startsWith('cashier-') && k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
-
-// شبكة أولاً دايمًا؛ الكاش يُستخدم فقط لو مفيش إنترنت
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request, { cache: 'no-store' })
-      .then((r) => {
-        const copy = r.clone();
-        caches.open(VERSION).then((c) => c.put(e.request, copy));
-        return r;
-      })
-      .catch(() => caches.match(e.request))
-  );
+self.addEventListener('fetch', e => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.href.startsWith(CDN)) { /* مكتبات Firebase: من الكاش الأول */
+    e.respondWith(caches.match(req).then(h => h || fetch(req).then(r => { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)); return r; })));
+    return;
+  }
+  if (url.origin !== location.origin) return;
+  /* ملفات التطبيق: الشبكة الأول (علشان التحديث يوصل) وبعدين الكاش */
+  e.respondWith(fetch(req, { cache: 'no-store' }).then(r => {
+    if (r && r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)); }
+    return r;
+  }).catch(() => caches.match(req).then(h => h || caches.match('index.html'))));
 });
