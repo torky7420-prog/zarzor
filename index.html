@@ -94,7 +94,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
   <div class="menu-item mgr-only" onclick="triggerImport()"><span>⬆️ استيراد نسخة احتياطية</span></div>
   <div class="menu-item mgr-only" onclick="setPin()"><span>🔑 تعيين رمز الخروج من وضع الكاشير</span></div>
   <div class="menu-item mgr-only" onclick="shareSetupLink()"><span>🔗 رابط إعداد للموظف</span></div>
-  <div class="menu-item" style="opacity:.6;font-size:12px"><span>الإصدار 17 — تسجيل البيع والمخزون مع بعض ✔️</span></div>
+  <div class="menu-item" style="opacity:.6;font-size:12px"><span>الإصدار 19 — مدفوعات الموردين من الجيب ✔️</span></div>
   <div class="menu-item" onclick="if(window.fbAuth)fbAuth.signOut()"><span>🚪 تسجيل الخروج</span></div>
 </nav>
 <input type="file" id="importInput" accept="application/json" style="display:none" onchange="handleImport(event)">
@@ -330,6 +330,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <div class="card" style="margin:0"><div class="tag">إجمالي التوريد</div><div id="supItemsTotal" style="font-weight:800">0</div></div>
       <input id="supPaid" type="number" placeholder="المدفوع الآن" step="0.01" value="0" oninput="updateSupTotals()">
     </div>
+    <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="supPersonal" style="width:auto;margin:0"> 💼 المدفوع ده من جيبي الشخصي (ميتحسبش من أرباح المحل)</label>
     <div class="tag" style="display:block;margin:6px 0">المبلغ المستحق للمورد: <b id="supRemaining">0</b></div>
     <button class="btn-p" style="width:100%" onclick="saveSupplier()">حفظ التوريد</button>
   </div>
@@ -564,7 +565,21 @@ function editProduct(id){
 function onImgPick(e){
   const f=e.target.files[0]; if(!f)return;
   const r=new FileReader();
-  r.onload=()=>{document.getElementById('prodImgPreview').src=r.result;document.getElementById('prodImgPreview').style.display='block'};
+  const show=u=>{document.getElementById('prodImgPreview').src=u;document.getElementById('prodImgPreview').style.display='block'};
+  r.onload=()=>{
+    // تصغير الصورة قبل الحفظ: الصور الكبيرة بتعدّي حد حجم المستند في Firebase (1 ميجا) وبتمنع الحفظ
+    const im=new Image();
+    im.onload=()=>{
+      try{
+        const MAX=500, k=Math.min(1,MAX/Math.max(im.width,im.height));
+        const c=document.createElement('canvas'); c.width=Math.max(1,Math.round(im.width*k)); c.height=Math.max(1,Math.round(im.height*k));
+        c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+        show(c.toDataURL('image/jpeg',0.72));
+      }catch(err){ show(r.result); }
+    };
+    im.onerror=()=>show(r.result);
+    im.src=r.result;
+  };
   r.readAsDataURL(f);
 }
 async function saveProduct(){
@@ -578,11 +593,18 @@ async function saveProduct(){
   const img=document.getElementById('prodImgPreview').style.display==='block'?document.getElementById('prodImgPreview').src:'';
   const data={name,cat,barcode,cost,qty,img};
   if(id && prodOrigQty!==null && qty===prodOrigQty) delete data.qty; // الكمية ما اتغيرتش: ما نكتبش فوق المخزون الحالي
+  if((img||'').length>900000){ alert('الصورة كبيرة جدًا على الحفظ. اختار صورة تانية أو شيل الصورة.'); return }
   if(cloudDB){
     try{
       if(id) await cloudDB.collection('products').doc(id).update(data);
       else await cloudDB.collection('products').add(data);
-    }catch(e){ alert('تعذر الحفظ على السحابة، حاول مرة أخرى'); return }
+    }catch(e){
+      const c=(e&&e.code)||'';
+      if(c==='not-found'){ alert('الصنف ده اتحذف من جهاز تاني. اقفل التطبيق وافتحه تاني.'); }
+      else if(/exceed|invalid-argument/.test(c)||/size|large|1048576/i.test((e&&e.message)||'')){ alert('الصورة كبيرة جدًا، اختار صورة أصغر أو احذف الصورة وجرّب تاني.'); }
+      else alert('تعذر الحفظ على السحابة ('+(c||'خطأ')+')، تأكد من الإنترنت وحاول مرة أخرى');
+      return;
+    }
   } else {
     if(id){ const p=products.find(x=>x.id===id); Object.assign(p,data); }
     else products.push({id:'p'+Date.now(),...data});
@@ -666,19 +688,21 @@ function showReceipt(sale){
 }
 
 // ما اتسدد للموردين في فترة (يشمل الديون القديمة). السجلات القديمة اللي من غير دفعات بتتحسب بتاريخها.
-function supPaidIn(fn){
-  return suppliers.reduce((a,s)=>a+(Array.isArray(s.payments)? s.payments.filter(p=>fn({ts:p.ts})).reduce((x,p)=>x+p.amt,0) : (fn(s)?(s.paid||0):0)),0);
+function supPaidIn(fn,own){
+  return suppliers.filter(s=>own? !!s.personal : !s.personal).reduce((a,s)=>a+(Array.isArray(s.payments)? s.payments.filter(p=>fn({ts:p.ts})).reduce((x,p)=>x+p.amt,0) : (fn(s)?(s.paid||0):0)),0);
 }
 function netBreakdown(fn){
   const gross=sales.filter(s=>s.status!=='cancelled'&&fn(s)).reduce((a,s)=>a+(s.profit||0),0);
   const exp=expenses.filter(fn).reduce((a,e)=>a+(e.amount||0),0);
   const wd=withdrawals.filter(fn).reduce((a,w)=>a+(w.amount||0),0);
   const sup=supPaidIn(fn);
-  return {gross,exp,wd,sup,net:gross-exp-wd-sup};
+  const own=supPaidIn(fn,true);
+  return {gross,exp,wd,sup,own,net:gross-exp-wd-sup};
 }
 function netBreakHtml(b){
   const row=(l,v,neg)=>'<div class="list-item"><div class="meta n">'+l+'</div><div style="font-weight:700;'+(neg?'color:var(--danger)':'')+'">'+(neg?'− ':'')+v.toFixed(2)+'</div></div>';
   return row('مجمل الربح (مبيعات − تكلفة)',b.gross,false)+row('المصاريف',b.exp,true)+row('سحوبات الموظفين',b.wd,true)+row('اتسدد للموردين (شامل الديون القديمة)',b.sup,true)+
+    (b.own>0?'<div class="list-item" style="opacity:.75"><div class="meta n">💼 مدفوع من جيبك (غير محسوب في الصافي)</div><div style="font-weight:700">'+b.own.toFixed(2)+'</div></div>':'')+
     '<div class="list-item" style="border-color:var(--brand2)"><div class="meta n">الصافي</div><div style="font-weight:800;color:var(--brand2)">'+b.net.toFixed(2)+'</div></div>';
 }
 function renderDashboard(){
@@ -1175,6 +1199,7 @@ function openSupplierForm(){
   document.getElementById('supName').value='';
   document.getElementById('supItemsList').innerHTML='';
   document.getElementById('supPaid').value=0;
+  document.getElementById('supPersonal').checked=false;
   addSupplierItemRow();
   updateSupTotals();
   openOverlay('supOverlay');
@@ -1200,6 +1225,7 @@ async function saveSupplier(){
   const total=rows.reduce((a,r)=>a+r.qty*r.cost,0);
   const nf=nowFields();
   const rec={supplier, items:rows, total, paid, remaining:Math.max(0,total-paid), payments:paid>0?[{amt:paid,ts:nf.ts}]:[], ...nf};
+  if(document.getElementById('supPersonal').checked) rec.personal=true;
   if(cloudDB){
     try{
       await cloudDB.collection('suppliers').add(rec);
@@ -1232,6 +1258,16 @@ async function paySupplier(id){
   if(cloudDB){ try{ await cloudDB.collection('suppliers').doc(id).update({paid,remaining,payments}); }catch(e){ alert('تعذر التحديث'); } }
   else{ s.paid=paid; s.remaining=remaining; s.payments=payments; saveLocal(); renderSuppliers(); }
 }
+async function togglePersonal(id){
+  const s=suppliers.find(x=>x.id===id); if(!s) return;
+  const v=!s.personal;
+  if(!confirm(v?'اعتبار فاتورة "'+s.supplier+'" مدفوعة من جيبك الشخصي؟\nهتفضل مدفوعة زي ما هي، بس مش هتتخصم من صافي ربح المحل.':'إلغاء "من جيبي" لفاتورة "'+s.supplier+'"؟\nمدفوعاتها هترجع تتخصم من صافي الربح.')) return;
+  try{
+    if(cloudDB) await cloudDB.collection('suppliers').doc(id).update({personal:v});
+    else{ s.personal=v; saveLocal(); }
+  }catch(e){ alert('تعذر التحديث'); return }
+  renderSuppliers(); try{renderDashboard()}catch(e){}
+}
 async function deleteSupplier(id){
   const s=suppliers.find(x=>x.id===id); if(!s) return;
   if(!confirm('حذف فاتورة "'+s.supplier+'" (إجمالي '+s.total.toFixed(2)+')؟\nهتتحذف الفاتورة ومدفوعاتها بس، والمخزون والمبيعات والمصاريف هيفضلوا زي ما هما.')) return;
@@ -1258,8 +1294,8 @@ function renderSuppliers(){
   el.innerHTML= list.length? list.map(s=>{
     const items=s.items||(s.product?[{name:s.product,qty:s.qty}]:[]);
     const itemsTxt=items.map(i=>`${escapeHtml(i.name)}×${i.qty}`).join('، ')||'—';
-    return `<div class="list-item"><div class="meta"><div class="n">${escapeHtml(s.supplier)} ${s.old?'<span class="badge">دين قديم</span>':''}</div><div class="s">${itemsTxt}</div><div class="s">الإجمالي ${s.total.toFixed(2)} • مدفوع ${s.paid.toFixed(2)} • <b style="color:var(--danger)">متبقي ${s.remaining.toFixed(2)}</b></div></div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${s.remaining>0?`<button class="btn-p" onclick="paySupplier('${s.id}')">تسجيل دفعة</button>`:'<span class="badge">مسدد بالكامل</span>'}<button class="btn-o" style="color:var(--danger)" onclick="deleteSupplier('${s.id}')">🗑️ حذف</button></div>
+    return `<div class="list-item"><div class="meta"><div class="n">${escapeHtml(s.supplier)} ${s.old?'<span class="badge">دين قديم</span>':''} ${s.personal?'<span class="badge">💼 من جيبي</span>':''}</div><div class="s">${itemsTxt}</div><div class="s">الإجمالي ${s.total.toFixed(2)} • مدفوع ${s.paid.toFixed(2)} • <b style="color:var(--danger)">متبقي ${s.remaining.toFixed(2)}</b></div></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${s.remaining>0?`<button class="btn-p" onclick="paySupplier('${s.id}')">تسجيل دفعة</button>`:'<span class="badge">مسدد بالكامل</span>'}<button class="btn-o" onclick="togglePersonal('${s.id}')">${s.personal?'↩️ إلغاء من جيبي':'💼 من جيبي'}</button><button class="btn-o" style="color:var(--danger)" onclick="deleteSupplier('${s.id}')">🗑️ حذف</button></div>
     </div>`;
   }).join('') : '<p class="muted">لا توجد توريدات بعد</p>';
 }
