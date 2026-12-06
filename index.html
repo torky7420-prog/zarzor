@@ -94,7 +94,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
   <div class="menu-item mgr-only" onclick="triggerImport()"><span>⬆️ استيراد نسخة احتياطية</span></div>
   <div class="menu-item mgr-only" onclick="setPin()"><span>🔑 تعيين رمز الخروج من وضع الكاشير</span></div>
   <div class="menu-item mgr-only" onclick="shareSetupLink()"><span>🔗 رابط إعداد للموظف</span></div>
-  <div class="menu-item" style="opacity:.6;font-size:12px"><span>الإصدار 19 — مدفوعات الموردين من الجيب ✔️</span></div>
+  <div class="menu-item" style="opacity:.6;font-size:12px"><span>الإصدار 19.1 — مدفوعات الموردين من الجيب ✔️</span></div>
   <div class="menu-item" onclick="if(window.fbAuth)fbAuth.signOut()"><span>🚪 تسجيل الخروج</span></div>
 </nav>
 <input type="file" id="importInput" accept="application/json" style="display:none" onchange="handleImport(event)">
@@ -141,7 +141,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <div class="card"><div class="tag">منتجات ناقصة</div><div class="v" id="kpiLow">0</div></div>
       <div class="card"><div class="tag">ديون مستحقة</div><div class="v" id="kpiDebts">0</div></div>
     </div>
-    <div class="card"><h2 style="margin-top:0">تفاصيل صافي الربح (الشهر ده)</h2><div id="netBreak"></div></div>
+    <div class="card"><h2 style="margin-top:0">تفاصيل صافي الربح (الشهر ده)</h2><div id="netBreak"></div><button class="btn-o" style="width:100%;margin-top:8px" onclick="markMonthOwn()">💼 اعتبر مدفوعات الموردين الشهر ده من جيبي</button></div>
     <div class="card">
       <h2 style="margin-top:0">آخر المبيعات</h2>
       <div id="recentSales" class="muted">لا توجد مبيعات بعد</div>
@@ -190,7 +190,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <button class="btn-o" onclick="openOldSupForm()">+ دين قديم عليا (بدون تفاصيل)</button>
     </div>
     <div class="card"><div class="tag">إجمالي المستحق للموردين</div><div class="v" id="supTotal">0</div></div>
-    <div class="card"><div class="tag">اتسدد للموردين هذا الشهر</div><div class="v" id="supPaidMonth" style="font-weight:800">0</div></div>
+    <div class="card"><div class="tag">اتسدد للموردين هذا الشهر</div><div class="v" id="supPaidMonth" style="font-weight:800">0</div><button class="btn-o" style="width:100%;margin-top:8px" onclick="markMonthOwn()">💼 اعتبر مدفوعات الشهر ده من جيبي</button></div>
     <div id="supplierList"></div>
   </section>
 
@@ -688,8 +688,34 @@ function showReceipt(sale){
 }
 
 // ما اتسدد للموردين في فترة (يشمل الديون القديمة). السجلات القديمة اللي من غير دفعات بتتحسب بتاريخها.
+// own=true: اللي اتدفع من الجيب الشخصي (على مستوى الدفعة أو الفاتورة) — own=false: اللي اتدفع من فلوس المحل
 function supPaidIn(fn,own){
-  return suppliers.filter(s=>own? !!s.personal : !s.personal).reduce((a,s)=>a+(Array.isArray(s.payments)? s.payments.filter(p=>fn({ts:p.ts})).reduce((x,p)=>x+p.amt,0) : (fn(s)?(s.paid||0):0)),0);
+  const want=!!own;
+  return suppliers.reduce((a,s)=>a+(Array.isArray(s.payments)
+    ? s.payments.filter(p=>fn({ts:p.ts}) && (!!(s.personal||p.own)===want)).reduce((x,p)=>x+p.amt,0)
+    : ((fn(s) && (!!s.personal===want))?(s.paid||0):0)),0);
+}
+// يعتبر كل مدفوعات الشهر ده للموردين من جيبك الشخصي (من غير ما تدور على الفواتير)
+async function markMonthOwn(){
+  const tot=supPaidIn(inThisMonth,false);
+  if(tot<=0){ alert('مفيش مدفوعات موردين متحسبة على المحل الشهر ده'); return }
+  if(!confirm('هتعتبر '+tot.toFixed(2)+' (كل مدفوعات الموردين الشهر ده) مدفوعة من جيبك الشخصي؟\nهتفضل مدفوعة وما تتخصمش من صافي الربح.')) return;
+  let fail=false;
+  for(const s of suppliers){
+    if(s.personal) continue;
+    let pays=Array.isArray(s.payments)?s.payments:null;
+    if(!pays){ const d0=saleDate(s); pays=(s.paid>0&&d0)?[{amt:s.paid,ts:d0.toISOString()}]:[]; }
+    let ch=false;
+    const np=pays.map(p=>{ if(!p.own && inThisMonth({ts:p.ts})){ ch=true; return {...p,own:true}; } return p; });
+    if(!ch) continue;
+    try{
+      if(cloudDB) await cloudDB.collection('suppliers').doc(s.id).update({payments:np});
+      else s.payments=np;
+    }catch(e){ fail=true; }
+  }
+  if(!cloudDB) saveLocal();
+  if(fail) alert('بعض الفواتير ماتحدّثتش، جرب تاني');
+  renderSuppliers(); try{renderDashboard()}catch(e){}
 }
 function netBreakdown(fn){
   const gross=sales.filter(s=>s.status!=='cancelled'&&fn(s)).reduce((a,s)=>a+(s.profit||0),0);
@@ -1224,7 +1250,7 @@ async function saveSupplier(){
   if(fresh.length && !confirm('الأصناف دي جديدة وهتتضاف كأصناف جديدة في المخزون:\n'+fresh.join('، ')+'\nلو فيه غلطة في الاسم اضغط إلغاء وصححه.')) return;
   const total=rows.reduce((a,r)=>a+r.qty*r.cost,0);
   const nf=nowFields();
-  const rec={supplier, items:rows, total, paid, remaining:Math.max(0,total-paid), payments:paid>0?[{amt:paid,ts:nf.ts}]:[], ...nf};
+  const rec={supplier, items:rows, total, paid, remaining:Math.max(0,total-paid), payments:paid>0?[{amt:paid,ts:nf.ts,...(document.getElementById('supPersonal').checked?{own:true}:{})}]:[], ...nf};
   if(document.getElementById('supPersonal').checked) rec.personal=true;
   if(cloudDB){
     try{
@@ -1251,6 +1277,7 @@ async function paySupplier(id){
   if(amt>s.remaining) amt=s.remaining;
   const paid=s.paid+amt, remaining=Math.max(0,s.total-paid);
   const pay={amt,ts:nowDate().toISOString()};
+  if(confirm('الدفعة دي من جيبك الشخصي؟\nموافق = من جيبي (ما تتخصمش من الربح)\nإلغاء = من فلوس المحل')) pay.own=true;
   // سجلات قديمة من غير payments: نحفظ المدفوع السابق بتاريخ السجل عشان الحساب الشهري يفضل صح
   let prev=s.payments;
   if(!Array.isArray(prev)){ const d0=saleDate(s); prev=(s.paid>0&&d0)?[{amt:s.paid,ts:d0.toISOString()}]:[]; }
