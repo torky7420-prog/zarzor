@@ -84,7 +84,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
   <div class="menu-item mgr-only" onclick="go('history')"><span>🗂️ سجل الأيام والمراجعة</span></div>
   <div class="menu-item mgr-only" onclick="go('dashboard')"><span>📊 لوحة التحكم</span></div>
   <div class="menu-item mgr-only" onclick="go('products')"><span>📦 المنتجات والمخزون</span></div>
-  <div class="menu-item mgr-only" onclick="go('returns')"><span>↩️ مرتجعات وإلغاء</span></div>
+  <div class="menu-item mgr-only" onclick="go('returns')"><span>مرتجعات وإلغاء</span></div>
   <div class="menu-item mgr-only" onclick="go('expenses')"><span>💳 المصاريف</span></div>
   <div class="menu-item mgr-only" onclick="go('debts')"><span>👥 ديون العملاء</span></div>
   <div class="menu-item mgr-only" onclick="go('suppliers')"><span>🚚 الموردون</span></div>
@@ -94,7 +94,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
   <div class="menu-item mgr-only" onclick="triggerImport()"><span>⬆️ استيراد نسخة احتياطية</span></div>
   <div class="menu-item mgr-only" onclick="setPin()"><span>🔑 تعيين رمز الخروج من وضع الكاشير</span></div>
   <div class="menu-item mgr-only" onclick="shareSetupLink()"><span>🔗 رابط إعداد للموظف</span></div>
-  <div class="menu-item" style="opacity:.6;font-size:12px"><span>الإصدار 19.1 — مدفوعات الموردين من الجيب ✔️</span></div>
+  <div class="menu-item" style="opacity:.6;font-size:12px"><span>الإصدار 19.4 — مدفوعات الموردين من الجيب ✔️</span></div>
   <div class="menu-item" onclick="if(window.fbAuth)fbAuth.signOut()"><span>🚪 تسجيل الخروج</span></div>
 </nav>
 <input type="file" id="importInput" accept="application/json" style="display:none" onchange="handleImport(event)">
@@ -141,7 +141,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <div class="card"><div class="tag">منتجات ناقصة</div><div class="v" id="kpiLow">0</div></div>
       <div class="card"><div class="tag">ديون مستحقة</div><div class="v" id="kpiDebts">0</div></div>
     </div>
-    <div class="card"><h2 style="margin-top:0">تفاصيل صافي الربح (الشهر ده)</h2><div id="netBreak"></div><button class="btn-o" style="width:100%;margin-top:8px" onclick="markMonthOwn()">💼 اعتبر مدفوعات الموردين الشهر ده من جيبي</button></div>
+    <div class="card"><h2 style="margin-top:0">تفاصيل صافي الربح (الشهر ده)</h2><div id="netBreak"></div><button class="btn-o" style="width:100%;margin-top:8px" onclick="markMonthOwn()">اعتبر مدفوعات الموردين الشهر ده من جيبي</button></div>
     <div class="card">
       <h2 style="margin-top:0">آخر المبيعات</h2>
       <div id="recentSales" class="muted">لا توجد مبيعات بعد</div>
@@ -190,7 +190,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <button class="btn-o" onclick="openOldSupForm()">+ دين قديم عليا (بدون تفاصيل)</button>
     </div>
     <div class="card"><div class="tag">إجمالي المستحق للموردين</div><div class="v" id="supTotal">0</div></div>
-    <div class="card"><div class="tag">اتسدد للموردين هذا الشهر</div><div class="v" id="supPaidMonth" style="font-weight:800">0</div><button class="btn-o" style="width:100%;margin-top:8px" onclick="markMonthOwn()">💼 اعتبر مدفوعات الشهر ده من جيبي</button></div>
+    <div class="card"><div class="tag">اتسدد للموردين هذا الشهر</div><div class="v" id="supPaidMonth" style="font-weight:800">0</div><button class="btn-o" style="width:100%;margin-top:8px" onclick="markMonthOwn()">اعتبر مدفوعات الشهر ده من جيبي</button></div>
     <div id="supplierList"></div>
   </section>
 
@@ -330,7 +330,7 @@ button{cursor:pointer;border:none;border-radius:8px;padding:10px 12px;font-weigh
       <div class="card" style="margin:0"><div class="tag">إجمالي التوريد</div><div id="supItemsTotal" style="font-weight:800">0</div></div>
       <input id="supPaid" type="number" placeholder="المدفوع الآن" step="0.01" value="0" oninput="updateSupTotals()">
     </div>
-    <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="supPersonal" style="width:auto;margin:0"> 💼 المدفوع ده من جيبي الشخصي (ميتحسبش من أرباح المحل)</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="supPersonal" style="width:auto;margin:0"> المدفوع ده من جيبي الشخصي (ميتحسبش من أرباح المحل)</label>
     <div class="tag" style="display:block;margin:6px 0">المبلغ المستحق للمورد: <b id="supRemaining">0</b></div>
     <button class="btn-p" style="width:100%" onclick="saveSupplier()">حفظ التوريد</button>
   </div>
@@ -728,7 +728,7 @@ function netBreakdown(fn){
 function netBreakHtml(b){
   const row=(l,v,neg)=>'<div class="list-item"><div class="meta n">'+l+'</div><div style="font-weight:700;'+(neg?'color:var(--danger)':'')+'">'+(neg?'− ':'')+v.toFixed(2)+'</div></div>';
   return row('مجمل الربح (مبيعات − تكلفة)',b.gross,false)+row('المصاريف',b.exp,true)+row('سحوبات الموظفين',b.wd,true)+row('اتسدد للموردين (شامل الديون القديمة)',b.sup,true)+
-    (b.own>0?'<div class="list-item" style="opacity:.75"><div class="meta n">💼 مدفوع من جيبك (غير محسوب في الصافي)</div><div style="font-weight:700">'+b.own.toFixed(2)+'</div></div>':'')+
+    (b.own>0?'<div class="list-item" style="opacity:.75"><div class="meta n">مدفوع من جيبك (غير محسوب في الصافي)</div><div style="font-weight:700">'+b.own.toFixed(2)+'</div></div>':'')+
     '<div class="list-item" style="border-color:var(--brand2)"><div class="meta n">الصافي</div><div style="font-weight:800;color:var(--brand2)">'+b.net.toFixed(2)+'</div></div>';
 }
 function renderDashboard(){
@@ -1285,13 +1285,34 @@ async function paySupplier(id){
   if(cloudDB){ try{ await cloudDB.collection('suppliers').doc(id).update({paid,remaining,payments}); }catch(e){ alert('تعذر التحديث'); } }
   else{ s.paid=paid; s.remaining=remaining; s.payments=payments; saveLocal(); renderSuppliers(); }
 }
+function isOwnSup(s){ return !!s.personal || (Array.isArray(s.payments)&&s.payments.some(p=>p.own)); }
 async function togglePersonal(id){
   const s=suppliers.find(x=>x.id===id); if(!s) return;
-  const v=!s.personal;
+  const was=isOwnSup(s), v=!was;
   if(!confirm(v?'اعتبار فاتورة "'+s.supplier+'" مدفوعة من جيبك الشخصي؟\nهتفضل مدفوعة زي ما هي، بس مش هتتخصم من صافي ربح المحل.':'إلغاء "من جيبي" لفاتورة "'+s.supplier+'"؟\nمدفوعاتها هترجع تتخصم من صافي الربح.')) return;
+  const upd={personal:v};
+  if(!v && Array.isArray(s.payments)) upd.payments=s.payments.map(p=>{ const q={...p}; delete q.own; return q; });
   try{
-    if(cloudDB) await cloudDB.collection('suppliers').doc(id).update({personal:v});
-    else{ s.personal=v; saveLocal(); }
+    if(cloudDB) await cloudDB.collection('suppliers').doc(id).update(upd);
+    else{ Object.assign(s,upd); saveLocal(); }
+  }catch(e){ alert('تعذر التحديث'); return }
+  renderSuppliers(); try{renderDashboard()}catch(e){}
+}
+async function cancelPayment(id){
+  const s=suppliers.find(x=>x.id===id); if(!s) return;
+  let pays=s.payments;
+  if(!Array.isArray(pays)){ const d0=saleDate(s); pays=(s.paid>0&&d0)?[{amt:s.paid,ts:d0.toISOString()}]:[]; }
+  if(!pays.length){ alert('مفيش دفعات على الفاتورة دي'); return }
+  const lines=pays.map((p,i)=>{ let d=''; try{ d=fmtDT(new Date(p.ts)); }catch(e){} return (i+1)+') '+p.amt.toFixed(2)+' — '+d+((s.personal||p.own)?' ':''); }).join('\n');
+  const n=parseInt(prompt('دفعات "'+s.supplier+'":\n'+lines+'\n\nاكتب رقم الدفعة اللي عايز تلغيها:',''));
+  if(isNaN(n)||n<1||n>pays.length) return;
+  const p=pays[n-1];
+  if(!confirm('إلغاء دفعة '+p.amt.toFixed(2)+'؟\nالمبلغ ده هيرجع متبقي على الفاتورة.')) return;
+  const payments=pays.filter((_,i)=>i!==n-1);
+  const paid=payments.reduce((a,x)=>a+x.amt,0), remaining=Math.max(0,s.total-paid);
+  try{
+    if(cloudDB) await cloudDB.collection('suppliers').doc(id).update({payments,paid,remaining});
+    else{ s.payments=payments; s.paid=paid; s.remaining=remaining; saveLocal(); }
   }catch(e){ alert('تعذر التحديث'); return }
   renderSuppliers(); try{renderDashboard()}catch(e){}
 }
@@ -1321,8 +1342,8 @@ function renderSuppliers(){
   el.innerHTML= list.length? list.map(s=>{
     const items=s.items||(s.product?[{name:s.product,qty:s.qty}]:[]);
     const itemsTxt=items.map(i=>`${escapeHtml(i.name)}×${i.qty}`).join('، ')||'—';
-    return `<div class="list-item"><div class="meta"><div class="n">${escapeHtml(s.supplier)} ${s.old?'<span class="badge">دين قديم</span>':''} ${s.personal?'<span class="badge">💼 من جيبي</span>':''}</div><div class="s">${itemsTxt}</div><div class="s">الإجمالي ${s.total.toFixed(2)} • مدفوع ${s.paid.toFixed(2)} • <b style="color:var(--danger)">متبقي ${s.remaining.toFixed(2)}</b></div></div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${s.remaining>0?`<button class="btn-p" onclick="paySupplier('${s.id}')">تسجيل دفعة</button>`:'<span class="badge">مسدد بالكامل</span>'}<button class="btn-o" onclick="togglePersonal('${s.id}')">${s.personal?'↩️ إلغاء من جيبي':'💼 من جيبي'}</button><button class="btn-o" style="color:var(--danger)" onclick="deleteSupplier('${s.id}')">🗑️ حذف</button></div>
+    return `<div class="list-item"><div class="meta"><div class="n">${escapeHtml(s.supplier)} ${s.old?'<span class="badge">دين قديم</span>':''} ${isOwnSup(s)?'<span class="badge">من جيبي</span>':''}</div><div class="s">${itemsTxt}</div><div class="s">الإجمالي ${s.total.toFixed(2)} • مدفوع ${s.paid.toFixed(2)} • <b style="color:var(--danger)">متبقي ${s.remaining.toFixed(2)}</b></div></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${s.remaining>0?`<button class="btn-p" onclick="paySupplier('${s.id}')">تسجيل دفعة</button>`:'<span class="badge">مسدد بالكامل</span>'}<button class="btn-o" onclick="togglePersonal('${s.id}')">${isOwnSup(s)?'إلغاء من جيبي':'من جيبي'}</button><button class="btn-o" onclick="cancelPayment('${s.id}')">إلغاء دفعة</button><button class="btn-o" style="color:var(--danger)" onclick="deleteSupplier('${s.id}')">🗑️ حذف</button></div>
     </div>`;
   }).join('') : '<p class="muted">لا توجد توريدات بعد</p>';
 }
